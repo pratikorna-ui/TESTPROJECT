@@ -1,3 +1,88 @@
-// Run with local site served at STATEMENT_TEST_URL (default http://127.0.0.1:8165).
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{chromium}=require('playwright'),XLSX=require('../vendor/xlsx.full.min.js'),JSZip=require('../vendor/jszip.min.js');
-(async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'statement-test-'));const workbook=XLSX.utils.book_new();XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([['บัญชี','ยอด'],['000123',1234.56]]),'Statement');XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([['DO NOT EXPORT THIS SHEET']]),'Other');const xlsx=path.join(dir,'BAY_1234.xlsx'),xls=path.join(dir,'BAY_5678.xls'),dat=path.join(dir,'BAY_9012.dat');fs.writeFileSync(xlsx,Buffer.from(XLSX.write(workbook,{type:'array',bookType:'xlsx'})));fs.writeFileSync(xls,Buffer.from(XLSX.write(workbook,{type:'array',bookType:'biff8'})));fs.writeFileSync(dat,'บัญชี|ยอด\n000987|1234.50');const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});try{const p=await browser.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto((process.env.STATEMENT_TEST_URL||'http://127.0.0.1:8165')+'/statements.html');await p.locator('#month').fill('2026-10');await p.locator('#files').setInputFiles([xlsx,xls]);await p.waitForFunction(()=>document.querySelectorAll('#entries section').length===2);await p.locator('#files').setInputFiles(dat);await p.waitForFunction(()=>document.querySelectorAll('#entries section').length===3);const dPromise=p.waitForEvent('download');await p.locator('#run').click();const d=await dPromise;assert.equal(d.suggestedFilename(),'BAY 10.2026.xlsx');const output=path.join(dir,'output.xlsx');await d.saveAs(output);const book=XLSX.read(fs.readFileSync(output),{type:'buffer'});assert.deepEqual(book.SheetNames,['BAY_1234','BAY_5678','BAY_9012']);assert.equal(book.Sheets.BAY_1234.B2.v,1234.56);assert.equal(book.Sheets.BAY_5678.A2.v,'000123');assert.equal(book.Sheets.BAY_9012.A2.v,'000987');assert.equal(book.Sheets.BAY_9012.B2.v,1234.5);assert.equal(book.Sheets.BAY_9012.B2.t,'n');const zip=await JSZip.loadAsync(fs.readFileSync(output));assert(!zip.file('xl/imports/f0/xl/worksheets/sheet2.xml'),'unselected sheet must not be copied');assert(!(await zip.file('xl/sharedStrings.xml').async('string')).includes('DO NOT EXPORT'));assert.deepEqual(errors,[]);await p.locator('#entries input:not([type=number])').nth(1).fill('BAY_1234');await p.locator('#run').click();await p.waitForFunction(()=>document.getElementById('status').textContent.includes('ชื่อชีตซ้ำ'));console.log('PASS: multiple batches, XLSX/XLS/DAT, Thai/leading-zero values, filename, sheet names, unselected-sheet exclusion, duplicate-name validation, no browser errors');}finally{await browser.close();fs.rmSync(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exit(1)});
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright');
+const XLSX = require('../vendor/xlsx.full.min.js');
+
+async function run() {
+  const workbook = XLSX.utils.book_new();
+  const source = XLSX.utils.aoa_to_sheet([['Account', 'Amount'], ['000123', 1234.56]]);
+  source.B2.z = '#,##0.00';
+  XLSX.utils.book_append_sheet(workbook, source, 'First');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['DO NOT COPY']]), 'Second');
+  const legacy = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(legacy, XLSX.utils.aoa_to_sheet([['legacy']]), 'First');
+  const payload = (name, content) => ({name, mimeType: 'application/octet-stream', buffer: Buffer.from(content)});
+  const binary = Buffer.alloc(30001, 255);
+  binary[0] = 0;
+  const browser = await chromium.launch({executablePath: '/usr/bin/chromium', args: ['--no-sandbox']});
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto((process.env.STATEMENT_TEST_URL || 'http://127.0.0.1:8165') + '/statements.html');
+    assert(await page.locator('#run').isDisabled());
+    assert.equal(await page.locator('#output-name').inputValue(), '');
+    assert.equal(await page.locator('input[type=month]').count(), 0);
+    await page.evaluate(bytes => {
+      const drop = new DataTransfer();
+      drop.items.add(new File([new Uint8Array(bytes)], 'account.xlsx'));
+      drop.items.add(new File(['%PDF-1.7'], 'renamed.bin'));
+      document.getElementById('drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
+    }, Array.from(new Uint8Array(XLSX.write(workbook, {type: 'array', bookType: 'xlsx'}))));
+    await page.getByRole('status').filter({hasText: 'renamed.bin (ไม่รองรับ PDF)'}).waitFor();
+    await page.locator('#files').setInputFiles([
+      payload('account.xls', XLSX.write(legacy, {type: 'array', bookType: 'biff8'})),
+      payload('bank.dat', 'บัญชี|ยอด\n000987|1234.50'),
+      payload('notes.md', '# Notes\nข้อความไทย'),
+      payload('archive.bin', binary),
+      payload('skip.PDF', 'fake file'),
+      payload('remove.txt', 'remove this')
+    ]);
+    await page.getByRole('status').filter({hasText: 'skip.PDF (ไม่รองรับ PDF)'}).waitFor();
+    await page.getByRole('button', {name: 'ลบ remove.txt'}).click();
+    await page.locator('#output-name').fill('BAY combined.xlsx');
+    const pending = page.waitForEvent('download');
+    await page.locator('#run').click();
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), 'BAY combined.xlsx');
+    const book = XLSX.read(fs.readFileSync(await download.path()), {type: 'buffer', cellNF: true});
+    assert.deepEqual(book.SheetNames, ['account', 'account_2', 'bank', 'notes', 'archive']);
+    assert.equal(book.Sheets.account.A2.v, '000123');
+    assert.equal(book.Sheets.account.B2.v, 1234.56);
+    assert.equal(book.Sheets.account.B2.z, '#,##0.00');
+    assert.equal(book.Sheets.account_2.A1.v, 'legacy');
+    assert.equal(book.Sheets.bank.A2.v, '000987');
+    assert.equal(book.Sheets.bank.B2.v, '1234.50');
+    assert.equal(book.Sheets.notes.A2.v, 'ข้อความไทย');
+    assert.equal(book.Sheets.archive.B1.v, 'archive.bin');
+    const encoded = book.Sheets.archive.A5.v + book.Sheets.archive.A6.v;
+    assert.deepEqual(Buffer.from(encoded, 'base64'), binary);
+    await page.locator('#output-name').fill('changed');
+    assert.equal(await page.locator('#download').isVisible(), false);
+    await page.reload();
+    const dateBook = XLSX.utils.book_new();
+    dateBook.Workbook = {WBProps: {date1904: true}};
+    const datedSheet = XLSX.utils.aoa_to_sheet([[1, 0.5]]);
+    datedSheet.A1.z = 'yyyy-mm-dd';
+    datedSheet.B1.z = '[h]:mm';
+    XLSX.utils.book_append_sheet(dateBook, datedSheet, 'Dates');
+    await page.locator('#files').setInputFiles(payload('dates.xlsx', XLSX.write(dateBook, {type: 'array'})));
+    await page.locator('#output-name').fill('dates output');
+    const fallbackPending = page.waitForEvent('download');
+    await page.locator('#run').click();
+    const fallback = await fallbackPending;
+    const dates = XLSX.read(fs.readFileSync(await fallback.path()), {type: 'buffer'}).Sheets.dates;
+    assert.equal(dates.A1.w, '1904-01-02');
+    assert.equal(dates.B1.w, '12:00');
+    await page.getByRole('status').filter({hasText: 'ใช้ค่าจากชีตแรกของ XLSX'}).waitFor();
+    assert.deepEqual(errors, []);
+    console.log('PASS: mixed drop/picker, PDF rejection, unique sheets, Excel/Thai/text, binary round-trip, output name and download invalidation');
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

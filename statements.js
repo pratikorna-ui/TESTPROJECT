@@ -1,20 +1,251 @@
 'use strict';
-const $=id=>document.getElementById(id),entries=[];let busy=false,url=null;
-const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;},status=s=>$('status').textContent=s;
-$('month').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7);
-function invalidate(){if(url)URL.revokeObjectURL(url);url=null;$('download').hidden=true;}
-function lock(on){busy=on;document.querySelectorAll('input,select,button').forEach(n=>n.disabled=on);$('run').disabled=on||!entries.length;}
-function control(label,input){const l=el('label',label);l.append(input);return l;}
-function render(){const host=$('entries');host.replaceChildren();entries.forEach(e=>{const box=el('section');box.className='panel';box.append(el('h3',e.file.name));box.append(control('ชีตต้นทาง',e.sheet),control('ชื่อชีต Output',e.name));if(e.text)box.append(control('การอ่านภาษา',e.encoding),control('ตัวคั่นข้อมูล',e.delimiter));const header=el('input');header.type='number';header.min='1';header.max='100';header.value=e.header||1;header.onchange=()=>{e.header=Number(header.value);e.analysis=null;e.modes={};e.preview.replaceChildren();invalidate();};const analyze=el('button','ดูตัวอย่าง / ชนิดคอลัมน์');analyze.onclick=async()=>{lock(true);try{await analyzeEntry(e,true);}catch(error){status(error.message);}finally{lock(false);}};box.append(control('หัวตารางอยู่แถวที่ (แถวถัดไปเริ่มข้อมูล)',header),analyze,e.preview);const remove=el('button','ลบไฟล์');remove.onclick=()=>{entries.splice(entries.indexOf(e),1);invalidate();render();};box.append(remove);host.append(box);});lock(false);}
-function select(options){const s=el('select');options.forEach(([v,t])=>s.add(new Option(t,v)));return s;}
-async function add(files){if(busy)return;lock(true);invalidate();try{for(const file of files){if(entries.length>=30)throw Error('สูงสุด 30 ไฟล์');if(!/\.(xlsx|xls|csv|dat)$/i.test(file.name))throw Error('ไม่รองรับ '+file.name);if(file.size>30*1024**2||entries.reduce((n,e)=>n+e.file.size,0)+file.size>150*1024**2)throw Error('ไฟล์ใหญ่เกินขีดจำกัด');status('กำลังอ่าน '+file.name);const bytes=await file.arrayBuffer(),text=/\.(csv|dat)$/i.test(file.name);let names;if(text)names=['Statement'];else if(/\.xlsx$/i.test(file.name))names=(await StatementMerge.inspect(bytes)).sheets.map(s=>s.name);else names=XLSX.read(bytes,{type:'array',bookSheets:true}).SheetNames;const sheet=select(names.map(n=>[n,n])),name=el('input');name.maxLength=31;const digits=file.name.replace(/\.[^.]+$/,'').match(/\d{4,}/g);name.value=($('bank').value.trim()||'Account')+'_'+(digits?digits[digits.length-1].slice(-4):String(entries.length+1).padStart(4,'0'));const encoding=select([['auto','อัตโนมัติ UTF / ภาษาไทย'],['utf-8','UTF-8'],['windows-874','Windows-874 / TIS-620'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE']]),delimiter=select([['','อัตโนมัติ'],[',','Comma'],['\t','Tab'],[';','Semicolon'],['|','|']]);[sheet,name,encoding,delimiter].forEach(n=>n.oninput=invalidate);const entry={file,bytes,text,sheet,name,encoding,delimiter,header:1,modes:{},analysis:null,preview:el('div')};[sheet,encoding,delimiter].forEach(n=>n.oninput=()=>{entry.analysis=null;entry.modes={};entry.preview.replaceChildren();invalidate();});entries.push(entry);}status('เลือกชีต ตรวจชื่อบัญชี แล้วกด Run');}catch(e){status(e.message);}finally{render();}}
-$('files').onchange=()=>{const files=Array.from($('files').files);$('files').value='';add(files);};$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();add(Array.from(e.dataTransfer.files));};$('bank').oninput=invalidate;$('month').oninput=invalidate;
-function textWorkbook(e){const b=new Uint8Array(e.bytes);let enc=e.encoding.value;if(enc==='auto'){enc=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8';if(enc==='utf-8')try{new TextDecoder('utf-8',{fatal:true}).decode(b);}catch{enc='windows-874';}}const text=new TextDecoder(enc,{fatal:true}).decode(b).replace(/^\uFEFF/,'');if(text.includes('\0'))throw Error(e.file.name+': DAT ไม่ใช่ข้อความที่รองรับ');const parsed=Papa.parse(text,{delimiter:e.delimiter.value,skipEmptyLines:false});if(parsed.errors.some(x=>x.code!=='UndetectableDelimiter'))throw Error(e.file.name+': อ่านตัวคั่นข้อมูลไม่สำเร็จ');if(/\.dat$/i.test(e.file.name)&&parsed.data.every(r=>r.length<=1)&&!e.delimiter.value)throw Error(e.file.name+': ไม่พบตัวคั่น DAT กรุณาเลือกตัวคั่น หรือแปลงเป็น XLSX ก่อน');const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(parsed.data),'Statement');return book;}
-$('run').onclick=async()=>{lock(true);invalidate();try{if(!/^\d{4}-\d{2}$/.test($('month').value)||!$('bank').value.trim())throw Error('ระบุชื่อธนาคารและเดือนก่อน');const used=new Set(),ready=[];let converted=0,kept=0;for(const e of entries){const name=e.name.value.trim();if(!name||name.length>31||/[\\/?*\[\]:]/.test(name)||/^'|'$/.test(name))throw Error('ชื่อชีตไม่ถูกต้อง: '+name);if(used.has(name.toLowerCase()))throw Error('ชื่อชีตซ้ำ: '+name);used.add(name.toLowerCase());status('เตรียม '+e.file.name);let bytes=e.bytes,sheet=e.sheet.value;if(e.text||/\.xls$/i.test(e.file.name)){const book=e.text?textWorkbook(e):XLSX.read(bytes,{type:'array',cellNF:true,cellStyles:true});bytes=XLSX.write(book,{type:'array',bookType:'xlsx',cellStyles:true});if(e.text)sheet='Statement';}const analyzed=await analyzeEntry(e,false),plan=StatementTypes.plan(analyzed.sheet,e.header,analyzed.columns,e.modes);ready.push({bytes,sheet,name,changes:plan.changes});converted+=plan.converted;kept+=plan.kept;}const answer=await StatementMerge.merge(ready,status),[year,month]=$('month').value.split('-');url=URL.createObjectURL(answer.blob);const a=$('download');a.href=url;a.download=$('bank').value.trim().replace(/[\\/:*?"<>|]/g,'_')+' '+month+'.'+year+'.xlsx';a.hidden=false;a.click();status('เสร็จแล้ว '+ready.length+' ชีต · แปลงตัวเลข '+converted+' ช่อง · เก็บข้อความที่แปลงอย่างปลอดภัยไม่ได้ '+kept+' ช่อง'+(answer.warnings.length?' · '+answer.warnings.join(' · '):' · กรุณาตรวจข้อมูลและรูปแบบก่อนใช้งาน'));}catch(e){status(e.message);}finally{lock(false);}};
 
-async function analyzeEntry(e,show){
- if(!Number.isInteger(e.header)||e.header<1||e.header>100)throw Error('แถวหัวตารางต้องเป็น 1–100');
- if(!e.analysis){const book=e.text?textWorkbook(e):XLSX.read(e.bytes,{type:'array',cellNF:true});const sheet=book.Sheets[e.text?'Statement':e.sheet.value];e.analysis={sheet,columns:StatementTypes.analyze(sheet,e.header)};}
- if(show){const table=el('table'),tr=table.insertRow();['คอลัมน์ / หัวตาราง','ตัวอย่างข้อมูลเดิม','ชนิด Output','เหตุผล Auto'].forEach(t=>tr.append(el('th',t)));for(const col of e.analysis.columns){const row=table.insertRow();row.insertCell().textContent=XLSX.utils.encode_col(col.c)+' · '+col.title;row.insertCell().textContent=col.samples.join(' / ');const mode=select([['auto','Auto → '+(col.suggestion.type==='number'?'Number':'Text')],['text','Text · คงค่าเดิม'],['number','Number · แปลงข้อความตัวเลข']]);mode.value=e.modes[col.c]||'auto';mode.onchange=()=>{e.modes[col.c]=mode.value;invalidate();};row.insertCell().append(mode);row.insertCell().textContent=col.suggestion.reason;}const wrap=el('div');wrap.className='csv-preview';wrap.append(table);e.preview.replaceChildren(el('p','ตรวจทุกแถวหลังหัวตาราง · ตัวเลขจริงและสูตรเดิมคงไว้ · ศูนย์นำหน้าและเลขยาวเกิน 15 หลักยังเก็บเป็นข้อความ แม้เลือก Number'),wrap);}
- return e.analysis;
+const $ = id => document.getElementById(id);
+const files = [];
+const MAX_FILE = 30 * 1024 ** 2;
+const MAX_TOTAL = 150 * 1024 ** 2;
+const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+let busy = false;
+let downloadUrl;
+
+function status(message) {
+  $('status').textContent = message;
 }
+
+function invalidate() {
+  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  downloadUrl = null;
+  $('download').hidden = true;
+}
+
+function lock(active) {
+  busy = active;
+  $('run').disabled = active || !files.length;
+  $('files').disabled = active;
+  $('output-name').disabled = active;
+  $('entries').querySelectorAll('button').forEach(button => button.disabled = active);
+}
+
+function renderFiles() {
+  $('entries').replaceChildren(...files.map((file, index) => {
+    const row = document.createElement('li');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'ลบ';
+    remove.setAttribute('aria-label', 'ลบ ' + file.name);
+    remove.onclick = () => {
+      files.splice(index, 1);
+      invalidate();
+      renderFiles();
+      status(files.length ? `เลือกแล้ว ${files.length} ไฟล์` : 'เลือกไฟล์เพื่อเริ่ม');
+    };
+    row.append(file.name + ' ', remove);
+    return row;
+  }));
+  lock(busy);
+}
+
+async function addFiles(incoming) {
+  if (busy || !incoming.length) return;
+  lock(true);
+  const skipped = [];
+  let total = files.reduce((sum, file) => sum + file.size, 0);
+  for (const file of incoming) {
+    try {
+      const start = await file.slice(0, 1024).arrayBuffer();
+      if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf' || new TextDecoder().decode(start).includes('%PDF-')) {
+        throw Error('ไม่รองรับ PDF');
+      }
+      if (files.length >= 30 || file.size > MAX_FILE || total + file.size > MAX_TOTAL) {
+        throw Error('เกินขีดจำกัดจำนวนหรือขนาดไฟล์');
+      }
+      files.push(file);
+      total += file.size;
+      invalidate();
+    } catch (error) {
+      skipped.push(file.name + ' (' + error.message + ')');
+    }
+  }
+  lock(false);
+  renderFiles();
+  status(`เลือกแล้ว ${files.length} ไฟล์` + (skipped.length ? ' · ข้าม ' + skipped.join(', ') : ''));
+}
+
+function sheetName(filename, used) {
+  const base = filename.replace(/\.[^.]+$/, '').replace(/[\\/?*\[\]:\u0000-\u001f]/g, '_').trim().replace(/^'+|'+$/g, '') || 'File';
+  let name = base.slice(0, 31).replace(/'+$/, '');
+  if (/^history$/i.test(name)) name += '_';
+  for (let i = 2; used.has(name.toLowerCase()); i++) {
+    const suffix = '_' + i;
+    name = base.slice(0, 31 - suffix.length) + suffix;
+  }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+function readText(bytes, file) {
+  const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
+    : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
+  let text;
+  try {
+    text = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+  } catch {
+    if (encoding !== 'utf-8' || !(/\.(csv|tsv|txt|dat)$/i.test(file.name) || file.type.startsWith('text/'))) return null;
+    text = new TextDecoder('windows-874').decode(bytes);
+  }
+  return /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text) ? null : text;
+}
+
+function textRows(text, filename) {
+  if (/\.(csv|tsv|dat|txt)$/i.test(filename)) {
+    const parsed = Papa.parse(text, {delimitersToGuess: [',', '\t', ';', '|']});
+    if (parsed.meta.delimiter && !parsed.errors.length && parsed.data.some(row => row.length > 1)
+        && parsed.data.every(row => row.length <= 16384 && row.every(cell => cell.length <= 32767))) {
+      return parsed.data;
+    }
+  }
+  const rows = [];
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    if (!line.length) rows.push(['']);
+    for (let start = 0; start < line.length;) {
+      let end = Math.min(start + 32766, line.length);
+      if (end < line.length && /[\uD800-\uDBFF]/.test(line[end - 1])) end--;
+      rows.push([line.slice(start, end)]);
+      start = end;
+    }
+  }
+  return rows;
+}
+
+function binaryRows(file, bytes) {
+  const rows = [['Filename', file.name], ['MIME type', file.type], ['Size (bytes)', file.size], ['Base64 (เรียงตามแถว)']];
+  // Each full chunk is divisible by three, so the encoded cells can be joined directly.
+  for (let offset = 0; offset < bytes.length; offset += 24000) {
+    rows.push([btoa(String.fromCharCode(...bytes.subarray(offset, offset + 24000)))]);
+  }
+  return rows;
+}
+
+function asWorkbook(sheet) {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'Source');
+  return XLSX.write(book, {type: 'array', bookType: 'xlsx'});
+}
+
+function workbookValues(sheet, date1904) {
+  const values = {...sheet};
+  for (const [address, cell] of Object.entries(values)) {
+    if (address.startsWith('!')) continue;
+    if (cell.f && cell.v == null) {
+      delete values[address];
+      continue;
+    }
+    const {f, F, ...value} = cell;
+    if (date1904 && value.t === 'n' && value.z && XLSX.SSF.is_date(value.z)
+        && !/^\s*\[(?:h+|m+|s+)\]/i.test(value.z)) value.v += 1462;
+    values[address] = value;
+  }
+  return values;
+}
+
+async function prepare(file, name) {
+  const bytes = await file.arrayBuffer();
+  if (/\.(xlsx|xls|xlsm|xlsb|ods)$/i.test(file.name)) {
+    let book;
+    try {
+      book = XLSX.read(bytes, {type: 'array', cellNF: true, cellStyles: true});
+    } catch {
+      // An unreadable workbook can still be included as raw data.
+    }
+    const sheet = book?.SheetNames[0];
+    if (book?.Workbook && sheet) {
+      const fallback = () => ({
+        name, sheet: 'Source',
+        bytes: asWorkbook(workbookValues(book.Sheets[sheet], book.Workbook.WBProps?.date1904))
+      });
+      if (/\.xlsx$/i.test(file.name) && book.bookType === 'xlsx') return {name, sheet, bytes, fallback};
+      return {...fallback(), note: file.name + ' (ค่าและรูปแบบตัวเลข)'};
+    }
+    return binaryEntry(file, name, new Uint8Array(bytes));
+  }
+  const data = new Uint8Array(bytes);
+  const text = readText(data, file);
+  if (text !== null) {
+    const rows = textRows(text, file.name);
+    if (rows.length <= 1048576) {
+      return {name, sheet: 'Source', bytes: asWorkbook(XLSX.utils.aoa_to_sheet(rows))};
+    }
+  }
+  return binaryEntry(file, name, data);
+}
+
+function binaryEntry(file, name, bytes) {
+  return {
+    name, sheet: 'Source',
+    bytes: asWorkbook(XLSX.utils.aoa_to_sheet(binaryRows(file, bytes))),
+    note: file.name + ' (Base64)'
+  };
+}
+
+$('files').onchange = event => {
+  const selection = Array.from(event.target.files);
+  event.target.value = '';
+  addFiles(selection);
+};
+const drop = $('drop');
+drop.ondragover = event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+  if (!busy) drop.style.background = 'var(--field)';
+};
+drop.ondragleave = event => {
+  if (!drop.contains(event.relatedTarget)) drop.style.background = '';
+};
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.style.background = '';
+  addFiles(Array.from(event.dataTransfer.files));
+};
+$('output-name').oninput = invalidate;
+
+$('run').onclick = async () => {
+  const output = $('output-name').value.trim().replace(/\.xlsx$/i, '').trim();
+  if (!output) {
+    status('ระบุชื่อไฟล์ Output ก่อน');
+    $('output-name').focus();
+    return;
+  }
+  lock(true);
+  invalidate();
+  try {
+    const used = new Set();
+    const entries = [];
+    const notes = [];
+    for (const file of files) {
+      status('กำลังอ่าน ' + file.name);
+      const entry = await prepare(file, sheetName(file.name, used));
+      entries.push(entry);
+      if (entry.note) notes.push(entry.note);
+    }
+    let answer;
+    try {
+      answer = await StatementMerge.merge(entries, status);
+    } catch (error) {
+      if (!entries.some(entry => entry.fallback)) throw error;
+      answer = await StatementMerge.merge(entries.map(entry => entry.fallback ? entry.fallback() : entry), status);
+      notes.push('ใช้ค่าจากชีตแรกของ XLSX เนื่องจากรวมรูปแบบต้นฉบับไม่ได้');
+    }
+    const link = $('download');
+    downloadUrl = URL.createObjectURL(new Blob([answer.blob], {type: MIME}));
+    link.href = downloadUrl;
+    link.download = output.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') + '.xlsx';
+    link.hidden = false;
+    link.click();
+    status([`รวมเสร็จแล้ว ${entries.length} ชีต`, ...notes, ...answer.warnings].join(' · '));
+  } catch (error) {
+    status(error.message);
+  } finally {
+    lock(false);
+  }
+};
