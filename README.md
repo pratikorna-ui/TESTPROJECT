@@ -193,3 +193,9 @@ Open `reference-search.html` and enter references separated by whitespace. Add o
 Each source row appears once with all matching references, the filename (relative path for folder uploads), worksheet and 1-based row number. The results list references with no matches. Use the column controls to show and export the source columns you need, labeled by position (A, B, etc.). The export always includes the four source and match columns. Source cell text is exported as displayed, preserving leading zeros and formatting in text. Results and files stay in the browser. The worker reads files in sequence and retains matching rows for pagination and export.
 
 Serve the repository and run `node tests/reference-search-browser.cjs` (default localhost:8000, override REFERENCE_TEST_URL) to test mixed-format search, folder selection, sheet scope, source coordinates, pagination, unmatched references, column visibility and XLSX export.
+
+## Project 10 — Statement PDF
+
+Open `statement-pdf.html` and choose the UOB or TTB tab. Load an Excel (`.xlsx` or `.xls`) or CSV report, choose a sheet when the workbook has multiple sheets, and check the preview. Click **บันทึก PDF** and choose **Save as PDF** in the browser print dialog. The tabs keep their own files and previews while switching banks; report data is processed in the browser.
+
+UOB uses the bank's H1/H2/D1/D2 report structure. TTB uses the bank's named transaction columns and uses the supplied default company name, which you can edit before printing. Existing bank layouts, transaction totals and print styles come from the supplied templates.

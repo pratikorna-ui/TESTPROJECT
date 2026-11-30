@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Space · Statement PDF</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="sidebar.css">
+  <link rel="stylesheet" href="statement-pdf/tabs.css">
+  <script defer src="statement-pdf/tabs.js"></script>
+</head>
+<body>
+<main>
+  <nav aria-label="เลือกโปรเจกต์"><a href="index.html?v=20261107">01 · PDF Remark</a><a href="csv-excel.html?v=20261107">02 · CSV → Excel</a><a href="acq-split.html?v=20261107">03 · แยก ACQ</a><a href="merge-excel.html?v=20261107">04 · รวม Excel</a><a href="append-excel.html?v=20261107">05 · ต่อข้อมูล</a><a href="reconcile.html?v=20261107">06 · Reconcile</a><a href="statements.html?v=20261107">07 · รวม Statement</a><a href="bank-text.html?v=20261107">08 · Text Bank → Excel</a><a href="reference-search.html">09 · ค้นหา Reference</a><a href="statement-pdf.html" aria-current="page">10 · Statement PDF</a></nav>
+  <h1>แปลง Statement เป็น PDF</h1>
+  <div class="bank-tabs" role="tablist" aria-label="ธนาคาร">
+    <button id="tab-uob" type="button" role="tab" aria-controls="panel-uob" aria-selected="true">UOB</button>
+    <button id="tab-ttb" type="button" role="tab" aria-controls="panel-ttb" aria-selected="false" tabindex="-1">TTB</button>
+  </div>
+  <section id="panel-uob" role="tabpanel" aria-labelledby="tab-uob">
+    <iframe title="UOB Statement PDF" src="statement-pdf/uob.html" sandbox="allow-scripts allow-modals"></iframe>
+  </section>
+  <section id="panel-ttb" role="tabpanel" aria-labelledby="tab-ttb" hidden>
+    <iframe title="TTB Statement PDF" src="statement-pdf/ttb.html" sandbox="allow-scripts allow-modals"></iframe>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UOB Statement PDF</title>
+<link rel="stylesheet" href="uob.css">
+<script defer src="../vendor/xlsx.full.min.js"></script>
+<script defer src="uob.js"></script>
+</head>
+<body>
+<section class="controls">
+<h1>UOB Statement PDF</h1>
+<p>เลือกไฟล์รายงาน UOB แบบ Excel หรือ CSV แล้วตรวจตัวอย่างก่อนบันทึก PDF</p>
+<div class="fields">
+<label>ไฟล์ข้อมูล<input id="file" type="file" accept=".xlsx,.xls,.csv"></label>
+<label id="sheetField" hidden>ชีต<select id="sheet"></select></label>
+<button id="print" type="button" disabled>บันทึก PDF</button>
+</div>
+<p id="status" role="status">ประมวลผลไฟล์ในเบราว์เซอร์และใช้งานออฟไลน์ได้</p>
+</section>
+<div class="preview" id="preview" hidden><main class="paper">
+<table class="report" aria-label="UOB statement">
+<colgroup><col style="width:11%"><col style="width:15%"><col style="width:15%"><col style="width:18%"><col style="width:17%"><col style="width:24%"></colgroup>
+<thead>
+<tr><th class="brand" colspan="6"><img src="uob.png" alt="UOB"><div id="kind"></div><div class="account"><b>Account No</b><b>Account Name</b><span id="account"></span><span id="name"></span></div></th></tr>
+<tr><th class="center">Date</th><th>Description</th><th class="center">Withdrawal</th><th class="center">Deposit</th><th class="center">Balance</th><th>Refer To</th></tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</main></div>
+
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TTB Statement PDF</title>
+<link rel="stylesheet" href="ttb.css">
+<script defer src="../vendor/xlsx.full.min.js"></script>
+<script defer src="ttb.js"></script>
+</head>
+<body>
+<section class="controls">
+<h1>TTB Statement PDF</h1>
+<p>เลือกไฟล์ Excel หรือ CSV ที่มีหัวคอลัมน์ตามรายงาน TTB แล้วตรวจตัวอย่างก่อนบันทึก PDF</p>
+<div class="fields">
+<label>ไฟล์ข้อมูล<input id="file" type="file" accept=".xlsx,.xls,.csv"></label>
+<label id="sheetField" hidden>ชีต<select id="sheet"></select></label>
+<label>ชื่อบริษัทบนรายงาน<input id="company" value="2C2P (Thailand) Co.,Ltd." maxlength="140"></label>
+<button id="print" type="button" disabled>บันทึก PDF</button>
+</div>
+<p id="status" role="status">ไฟล์ประมวลผลในเบราว์เซอร์ของคุณ</p>
+</section>
+<div class="preview" id="preview" hidden><main id="report">
+<table aria-label="TTB statement">
+<colgroup><col style="width:10%"><col style="width:7%"><col style="width:7%"><col style="width:26%"><col style="width:8%"><col style="width:10%"><col style="width:10.5%"><col style="width:12.5%"><col style="width:9%"></colgroup>
+<thead>
+<tr><th class="branding" colspan="9">
+<div class="masthead">
+<img src="ttb.png" alt="TTB">
+<div class="metadata"><div><b>AccountNumber</b><span id="account"></span></div><div><b>AccountCurrency</b><span id="currency"></span></div></div>
+</div><div class="company" id="companyOut"></div>
+</th></tr>
+<tr class="column-headings"><th class="center">Transaction date</th><th class="center">Time</th><th>Transaction<br>code</th><th>Transaction description</th><th class="center">Cheque number</th><th class="amount">Withdrawal</th><th class="amount">Deposit</th><th class="amount">Balance</th><th>Teller Id</th></tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</main></div>
+
+</body>
+</html>

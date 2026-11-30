@@ -1,0 +1,18 @@
+:root{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#173151;background:#eef3f8}
+*{box-sizing:border-box} body{margin:0} [hidden]{display:none!important}
+.controls{max-width:850px;margin:30px auto 18px;padding:22px 24px;border:1px solid #d4dfea;border-radius:14px;background:white}
+h1{font-size:25px;margin:0 0 7px} p{margin:0 0 15px} .fields{display:flex;align-items:end;gap:15px;flex-wrap:wrap}
+label{font-weight:600;font-size:14px} input,select{display:block;margin-top:5px;padding:8px;max-width:100%;font:inherit;border:1px solid #afc0d3;border-radius:6px;background:#f6f9fc}
+button{font:inherit;font-weight:600;color:#fff;background:#08437e;border:0;border-radius:7px;padding:9px 16px;cursor:pointer}
+button:disabled{background:#6b7786;cursor:default} #status{margin:10px 0 0;font-size:14px} .error{color:#a82428}
+.preview{overflow:auto;padding:0 12px 30px} .paper{width:8.5in;min-height:11in;margin:auto;padding:.73in 1.10in;background:#fff;color:#111;box-shadow:0 4px 18px #17315121}
+.report{width:336pt;border-collapse:collapse;table-layout:fixed;font:6.2pt/1.13 Arial,Tahoma,"Noto Sans Thai",sans-serif}
+thead{display:table-header-group} th,td{padding:.55pt 2pt;vertical-align:top;overflow-wrap:anywhere} th{text-align:left;font-weight:normal}
+.brand{padding:0 0 9pt}.brand img{display:block;width:65pt;height:auto;margin-bottom:1.8pt}
+#kind{color:#aa1230;font-weight:bold;font-size:6.4pt;margin-bottom:.6pt}
+.account{display:grid;grid-template-columns:48% 52%;width:198pt;font-size:7.5pt}
+.account span{padding:.7pt 1.1pt;background:#d8dfed}.account b{padding:.65pt 1.1pt;color:white;background:#474594}
+tr{break-inside:avoid}.center{text-align:center}.amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.total{font-weight:bold}
+@page{size:letter portrait;margin:.73in 1.10in}
+@media(max-width:890px){.controls{margin-left:12px;margin-right:12px}}
+@media print{html,body{background:white}.controls{display:none}.preview{overflow:visible;padding:0}.paper{width:auto;min-height:0;margin:0;padding:0;box-shadow:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
