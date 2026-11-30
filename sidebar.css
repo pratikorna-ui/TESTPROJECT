@@ -6,6 +6,13 @@
  main>nav::before{flex:none;margin:0 0 18px;padding:10px 12px 18px;border-bottom:1px solid var(--border);font-size:11px;letter-spacing:1.8px}
  main>nav a{flex:none;width:100%;justify-content:flex-start;min-height:48px;padding:12px 14px;white-space:normal;overflow-wrap:anywhere}
 }
+/* Keep the newest project reachable even when the desktop menu scrolls. */
+@media(min-width:1000px) and (max-height:720px){
+ main>nav{gap:4px;padding:10px 12px;scroll-padding-bottom:48px}
+ main>nav::before{margin:0 0 4px;padding:6px 12px 8px}
+ main>nav a{min-height:36px;padding:6px 10px}
+ main>nav a[href^="statement-pdf.html"]{position:sticky;bottom:0;z-index:1;background-color:#10182a}
+}
 @media(max-width:999px){
  main>nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:26px;padding:12px}
  main>nav::before{grid-column:1/-1;width:auto;margin:0;padding:6px 8px 12px}
