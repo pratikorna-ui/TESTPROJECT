@@ -24,7 +24,7 @@ async function csvRead(previewOnly){
 
  // Papa emits a terminal empty record; it is not a transaction.
  bounds={s:{r:0,c:0},e:{r:Math.max(0,csvRows.length-1),c:Math.max(0,maxCols-1)}};
- if(bounds.e.c>=16384||bounds.e.r>=1048576)throw new Error('เกินจำนวนแถวหรือคอลัมน์ที่ Excel รองรับ');
+ if(bounds.e.c>=16384)throw new Error('เกินจำนวนคอลัมน์ที่ Excel รองรับ');
 }
 async function parse(previewOnly){
  checked=null;book=sheet=dense=csvRows=null;full=false;
@@ -42,7 +42,7 @@ function compile(rules,normalized){return rules.map(rule=>({name:rule.name,mode:
  const col=XLSX.utils.decode_col(c.column);if(col>bounds.e.c)throw new Error(rule.name+': คอลัมน์ '+c.column+' อยู่นอก MASTER');
  const values=c.value.split(/[,\r\n]+/).map(s=>s.trim()).filter(Boolean).map(s=>normalize(s,normalized));return {...c,col,values,set:new Set(values)};
 })}));}
-function matches(r,rule,norm){const test=c=>{const actual=normalize(text(r,c.col),norm);if(c.op==='blank')return actual==='';if(c.op==='notblank')return actual!=='';if(c.op==='in')return c.set.has(actual);if(c.op==='notin')return !c.set.has(actual);if(c.op==='startswith')return c.values.some(v=>actual.startsWith(v));return c.values.some(v=>actual.includes(v));};return (rule.mode==='AND'?rule.conditions.every(test):rule.conditions.some(test))||(rule.alternatives||[]).some(branch=>matches(r,branch,norm));}
+function matches(r,rule,norm){const test=c=>{const actual=normalize(text(r,c.col),norm);if(c.op==='blank')return actual==='';if(c.op==='notblank')return actual!=='';if(c.op==='in')return c.set.has(actual);if(c.op==='notin')return !c.set.has(actual);if(c.op==='notcontains')return !c.values.some(v=>actual.includes(v));if(c.op==='startswith')return c.values.some(v=>actual.startsWith(v));return c.values.some(v=>actual.includes(v));};return (rule.mode==='AND'?rule.conditions.every(test):rule.conditions.some(test))||(rule.alternatives||[]).some(branch=>matches(r,branch,norm));}
 async function check(rules,norm){
  if(!full)await parse(false);const compiled=compile(rules,norm),groups=rules.map(rule=>({rule,rows:[]}));let unmatched=0,count=0,unique=0,overlap=0;
  for(let r=headerEnd;r<=bounds.e.r;r++){
@@ -76,6 +76,8 @@ function sourceDateStamp(name){
 async function exportZip(partRows){
  const stamp=sourceDateStamp(file.name);
  if(!checked)throw new Error('กรุณาตรวจผลใหม่ก่อน');
+ const excelCapacity=1048576-headerEnd;
+ partRows=Number.isSafeInteger(partRows)&&partRows>0?Math.min(partRows,excelCapacity):excelCapacity;
  const zip=new JSZip(),used=new Set(['summary.xlsx']),manifest=[];
  const all=checked.groups.filter(group=>group.rows.length>0);
  const jobs=all.reduce((n,g)=>n+Math.max(1,Math.ceil(g.rows.length/partRows)),0);let job=0;
@@ -93,7 +95,7 @@ async function exportZip(partRows){
 onmessage=async({data})=>{try{
  let result;
  if(data.action==='load'){
-  file=data.file;if(file.size>250*1024*1024)throw new Error('ไฟล์เกินขีดจำกัด 250 MB');encoding=data.encoding;headerEnd=data.headers;selectedName=data.sheet;checked=null;compact=null;detectedEncoding=null;
+  file=data.file;encoding=data.encoding;headerEnd=data.headers;selectedName=data.sheet;checked=null;compact=null;detectedEncoding=null;
   if(/\.csv$/i.test(file.name)){selectedName='MASTER';result={names:['MASTER']};}else if(/\.xlsx$/i.test(file.name)){compact=new CompactXlsx(file);await compact.metadata();const names=compact.names;selectedName=names.includes(data.sheet)?data.sheet:names[0];result={names};}else{
    progress('กำลังตรวจแผ่นงาน…');const names=XLSX.read(await file.arrayBuffer(),{type:'array',bookSheets:true}).SheetNames;selectedName=data.sheet&&names.includes(data.sheet)?data.sheet:names[0];result={names};
   }
